@@ -1,3 +1,5 @@
-using System.Windows;
 namespace BatchPrintNative;
-public partial class App : Application { }
+
+public partial class App : System.Windows.Application
+{
+}
