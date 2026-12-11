@@ -60,17 +60,19 @@ public partial class MainWindow : Window
         catch { }
     }
 
-    private void AddFiles_Click(object sender, RoutedEventArgs e)
+  private void AddFiles_Click(object sender, RoutedEventArgs e)
+{
+    var dlg = new Microsoft.Win32.OpenFileDialog
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog {
-        {
-            Multiselect = true,
-            Filter = "Supported files|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.jpg;*.jpeg;*.png|All files|*.*"
-        };
+        Multiselect = true,
+        Filter = "Supported files|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.jpg;*.jpeg;*.png|All files|*.*"
+    };
 
-        if (dlg.ShowDialog() == true)
-            AddPaths(dlg.FileNames);
+    if (dlg.ShowDialog() == true)
+    {
+        AddPaths(dlg.FileNames);
     }
+}
 
     private void AddFolder_Click(object sender, RoutedEventArgs e)
     {
