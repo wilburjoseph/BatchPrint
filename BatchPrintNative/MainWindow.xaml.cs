@@ -62,7 +62,7 @@ public partial class MainWindow : Window
 
     private void AddFiles_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog
+        var dlg = new Microsoft.Win32.OpenFileDialog {
         {
             Multiselect = true,
             Filter = "Supported files|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.jpg;*.jpeg;*.png|All files|*.*"
@@ -188,20 +188,20 @@ public partial class MainWindow : Window
 
         if (_queue.Count == 0)
         {
-            MessageBox.Show("Add files to the queue first.");
+            System.Windows.MessageBox.Show("Add files to the queue first.");
             return;
         }
 
         if (PrinterBox.SelectedItem is not string printer)
         {
-            MessageBox.Show("No Windows printer is available.");
+            System.Windows.MessageBox.Show("No Windows printer is available.");
             return;
         }
 
         if (!int.TryParse(CopiesBox.Text, out int copies) ||
             copies < 1 || copies > 999)
         {
-            MessageBox.Show("Copies must be between 1 and 999.");
+            System.Windows.MessageBox.Show("Copies must be between 1 and 999.");
             return;
         }
 
@@ -263,7 +263,7 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "All documents submitted to the Windows print queue.";
 
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 "All files were submitted to the selected printer.",
                 "Batch complete",
                 MessageBoxButton.OK,
@@ -273,7 +273,7 @@ public partial class MainWindow : Window
         {
             StatusText.Text = $"Finished with {errors.Count} issue(s).";
 
-            MessageBox.Show(
+            System.Windows.MessageBox.Show(
                 string.Join(Environment.NewLine + Environment.NewLine,
                     errors.Take(15)),
                 "Batch finished with issues",
