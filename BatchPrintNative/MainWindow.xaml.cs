@@ -89,26 +89,7 @@ private void LoadPrinters()
             MessageBoxImage.Error);
     }
 }
-    {
-        PrinterBox.Items.Clear();
-
-        try
-        {
-            var server = new LocalPrintServer();
-
-            foreach (var q in server.GetPrintQueues())
-                PrinterBox.Items.Add(q.Name);
-
-            var defaultQueue = server.DefaultPrintQueue?.Name;
-
-            if (defaultQueue != null && PrinterBox.Items.Contains(defaultQueue))
-                PrinterBox.SelectedItem = defaultQueue;
-            else if (PrinterBox.Items.Count > 0)
-                PrinterBox.SelectedIndex = 0;
-        }
-        catch { }
-    }
-
+  
   private void AddFiles_Click(object sender, RoutedEventArgs e)
 {
     var dlg = new Microsoft.Win32.OpenFileDialog
