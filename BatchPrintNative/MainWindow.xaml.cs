@@ -39,7 +39,56 @@ public partial class MainWindow : Window
         UpdateCount();
     }
 
-    private void LoadPrinters()
+
+private void LoadPrinters()
+{
+    PrinterBox.Items.Clear();
+
+    try
+    {
+        // Enumerate all printers installed for the current Windows user,
+        // including network printer connections.
+        var printers = Forms.PrinterSettings.InstalledPrinters;
+
+        foreach (string printerName in printers)
+        {
+            if (!string.IsNullOrWhiteSpace(printerName))
+            {
+                PrinterBox.Items.Add(printerName);
+            }
+        }
+
+        // Select the current Windows default printer.
+        var defaultPrinter = new Forms.PrinterSettings().PrinterName;
+
+        if (!string.IsNullOrWhiteSpace(defaultPrinter) &&
+            PrinterBox.Items.Contains(defaultPrinter))
+        {
+            PrinterBox.SelectedItem = defaultPrinter;
+        }
+        else if (PrinterBox.Items.Count > 0)
+        {
+            PrinterBox.SelectedIndex = 0;
+        }
+
+        if (PrinterBox.Items.Count == 0)
+        {
+            System.Windows.MessageBox.Show(
+                "No installed printers were detected.",
+                "Printer discovery",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+    catch (Exception ex)
+    {
+        System.Windows.MessageBox.Show(
+            "Unable to enumerate Windows printers:\n\n" + ex.Message,
+            "Printer discovery error",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+    }
+}
     {
         PrinterBox.Items.Clear();
 
