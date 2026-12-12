@@ -1,7 +1,12 @@
 
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Printing;
@@ -22,8 +27,12 @@ public sealed class QueueEntry
 
 public partial class MainWindow : Window
 {
-    private static readonly HashSet<string> Supported = new(StringComparer.OrdinalIgnoreCase)
-        { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png" };
+    private static readonly HashSet<string> Supported =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".pdf", ".doc", ".docx", ".xls", ".xlsx",
+            ".jpg", ".jpeg", ".png"
+        };
 
     private readonly ObservableCollection<QueueEntry> _queue = new();
     private bool _printing;
@@ -39,70 +48,65 @@ public partial class MainWindow : Window
         UpdateCount();
     }
 
-
-private void LoadPrinters()
-{
-    PrinterBox.Items.Clear();
-
-    try
+    private void LoadPrinters()
     {
-        // Enumerate all printers installed for the current Windows user,
-        // including network printer connections.
-        var printers = System.Drawing.Printing.PrinterSettings.InstalledPrinters;
+        PrinterBox.Items.Clear();
 
-        foreach (string printerName in printers)
+        try
         {
-            if (!string.IsNullOrWhiteSpace(printerName))
+            var printers =
+                System.Drawing.Printing.PrinterSettings.InstalledPrinters;
+
+            foreach (string printerName in printers)
             {
-                PrinterBox.Items.Add(printerName);
+                if (!string.IsNullOrWhiteSpace(printerName))
+                    PrinterBox.Items.Add(printerName);
+            }
+
+            var defaultPrinter =
+                new System.Drawing.Printing.PrinterSettings().PrinterName;
+
+            if (!string.IsNullOrWhiteSpace(defaultPrinter) &&
+                PrinterBox.Items.Contains(defaultPrinter))
+            {
+                PrinterBox.SelectedItem = defaultPrinter;
+            }
+            else if (PrinterBox.Items.Count > 0)
+            {
+                PrinterBox.SelectedIndex = 0;
+            }
+
+            if (PrinterBox.Items.Count == 0)
+            {
+                MessageBox.Show(
+                    "No installed printers were detected.",
+                    "Printer discovery",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
             }
         }
-
-        // Select the current Windows default printer.
-        var defaultPrinter = new System.Drawing.Printing.PrinterSettings().PrinterName;
-
-        if (!string.IsNullOrWhiteSpace(defaultPrinter) &&
-            PrinterBox.Items.Contains(defaultPrinter))
+        catch (Exception ex)
         {
-            PrinterBox.SelectedItem = defaultPrinter;
-        }
-        else if (PrinterBox.Items.Count > 0)
-        {
-            PrinterBox.SelectedIndex = 0;
-        }
-
-        if (PrinterBox.Items.Count == 0)
-        {
-            System.Windows.MessageBox.Show(
-                "No installed printers were detected.",
-                "Printer discovery",
+            MessageBox.Show(
+                "Unable to enumerate Windows printers:\n\n" + ex.Message,
+                "Printer discovery error",
                 MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+                MessageBoxImage.Error);
         }
     }
-    catch (Exception ex)
-    {
-        System.Windows.MessageBox.Show(
-            "Unable to enumerate Windows printers:\n\n" + ex.Message,
-            "Printer discovery error",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
-    }
-}
-  
-  private void AddFiles_Click(object sender, RoutedEventArgs e)
-{
-    var dlg = new Microsoft.Win32.OpenFileDialog
-    {
-        Multiselect = true,
-        Filter = "Supported files|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.jpg;*.jpeg;*.png|All files|*.*"
-    };
 
-    if (dlg.ShowDialog() == true)
+    private void AddFiles_Click(object sender, RoutedEventArgs e)
     {
-        AddPaths(dlg.FileNames);
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Multiselect = true,
+            Filter =
+                "Supported files|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.jpg;*.jpeg;*.png|All files|*.*"
+        };
+
+        if (dlg.ShowDialog() == true)
+            AddPaths(dlg.FileNames);
     }
-}
 
     private void AddFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -115,17 +119,25 @@ private void LoadPrinters()
             AddPaths(new[] { dlg.SelectedPath });
     }
 
-    private void Queue_DragOver(object sender, System.Windows.DragEventArgs e)
+    private void Queue_DragOver(
+        object sender,
+        System.Windows.DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
+        e.Effects = e.Data.GetDataPresent(
+            System.Windows.DataFormats.FileDrop)
             ? System.Windows.DragDropEffects.Copy
             : System.Windows.DragDropEffects.None;
     }
 
-    private void Queue_Drop(object sender, System.Windows.DragEventArgs e)
+    private void Queue_Drop(
+        object sender,
+        System.Windows.DragEventArgs e)
     {
-        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] paths)
+        if (e.Data.GetData(
+            System.Windows.DataFormats.FileDrop) is string[] paths)
+        {
             AddPaths(paths);
+        }
     }
 
     private void AddPaths(IEnumerable<string> paths)
@@ -144,7 +156,8 @@ private void LoadPrinters()
                 }
             }
             else if (File.Exists(raw) &&
-                     Supported.Contains(System.IO.Path.GetExtension(raw)) &&
+                     Supported.Contains(
+                         System.IO.Path.GetExtension(raw)) &&
                      existing.Add(raw))
             {
                 _queue.Add(new QueueEntry(raw));
@@ -166,7 +179,8 @@ private void LoadPrinters()
             try
             {
                 dirs = Directory.GetDirectories(dir)
-                    .OrderBy(x => System.IO.Path.GetFileName(x),
+                    .OrderBy(
+                        x => System.IO.Path.GetFileName(x),
                         StringComparer.OrdinalIgnoreCase)
                     .ToArray();
             }
@@ -175,8 +189,10 @@ private void LoadPrinters()
             try
             {
                 files = Directory.GetFiles(dir)
-                    .Where(f => Supported.Contains(System.IO.Path.GetExtension(f)))
-                    .OrderBy(x => System.IO.Path.GetFileName(x),
+                    .Where(f => Supported.Contains(
+                        System.IO.Path.GetExtension(f)))
+                    .OrderBy(
+                        x => System.IO.Path.GetFileName(x),
                         StringComparer.OrdinalIgnoreCase)
                     .ToArray();
             }
@@ -194,7 +210,8 @@ private void LoadPrinters()
 
     private void Remove_Click(object sender, RoutedEventArgs e)
     {
-        var selected = QueueList.SelectedItems.Cast<QueueEntry>().ToList();
+        var selected = QueueList.SelectedItems
+            .Cast<QueueEntry>().ToList();
 
         foreach (var item in selected)
             _queue.Remove(item);
@@ -220,33 +237,40 @@ private void LoadPrinters()
 
         if (_queue.Count == 0)
         {
-            System.Windows.MessageBox.Show("Add files to the queue first.");
+            MessageBox.Show("Add files to the queue first.");
             return;
         }
 
         if (PrinterBox.SelectedItem is not string printer)
         {
-            System.Windows.MessageBox.Show("No Windows printer is available.");
+            MessageBox.Show("No Windows printer is available.");
             return;
         }
 
         if (!int.TryParse(CopiesBox.Text, out int copies) ||
             copies < 1 || copies > 999)
         {
-            System.Windows.MessageBox.Show("Copies must be between 1 and 999.");
+            MessageBox.Show("Copies must be between 1 and 999.");
             return;
         }
 
         var files = _queue.Select(x => x.Path).ToList();
 
-        var paper = ((ComboBoxItem)PaperBox.SelectedItem)
-            .Content?.ToString() ?? "A4";
+        string paper =
+            ((ComboBoxItem)PaperBox.SelectedItem).Content?.ToString()
+            ?? "A4";
 
-        var orientation = ((ComboBoxItem)OrientationBox.SelectedItem)
-            .Content?.ToString() ?? "Auto";
+        string orientation =
+            ((ComboBoxItem)OrientationBox.SelectedItem).Content?.ToString()
+            ?? "Auto";
 
-        var color = ((ComboBoxItem)ColorBox.SelectedItem)
-            .Content?.ToString() ?? "Printer default";
+        string color =
+            ((ComboBoxItem)ColorBox.SelectedItem).Content?.ToString()
+            ?? "Printer default";
+
+        string officeEngine =
+            ((ComboBoxItem)OfficeEngineBox.SelectedItem).Content?.ToString()
+            ?? "Automatic";
 
         bool fit = FitBox.IsChecked == true;
 
@@ -257,25 +281,81 @@ private void LoadPrinters()
         Progress.Maximum = files.Count;
         Progress.Value = 0;
 
-        var oldDefault = GetDefaultPrinterName();
+        string? oldDefault = GetDefaultPrinterName();
         var errors = new List<string>();
 
         try
         {
             if (!SetDefaultPrinter(printer))
+            {
                 throw new InvalidOperationException(
                     $"Windows could not set '{printer}' as the temporary default printer.");
+            }
 
-            await Task.Run(() =>
+            await RunOnStaAsync(() =>
             {
-                OfficeBatchPrinter.Print(
-                    files, copies, paper, orientation, color, fit,
-                    (i, message) => Dispatcher.Invoke(() =>
+                for (int i = 0; i < files.Count; i++)
+                {
+                    string file = files[i];
+
+                    Dispatcher.Invoke(() =>
                     {
                         Progress.Value = i;
-                        StatusText.Text = message;
-                    }),
-                    errors);
+                        StatusText.Text =
+                            $"Printing {i + 1} of {files.Count}: " +
+                            System.IO.Path.GetFileName(file);
+                    });
+
+                    try
+                    {
+                        string ext =
+                            System.IO.Path.GetExtension(file).ToLowerInvariant();
+
+                        if (ext == ".pdf")
+                        {
+                            BatchPrintEngine.PrintPdf(
+                                file, printer, copies, paper,
+                                orientation, color);
+                        }
+                        else if (ext is ".jpg" or ".jpeg" or ".png")
+                        {
+                            BatchPrintEngine.PrintImage(
+                                file, printer, copies, paper,
+                                orientation, color, fit);
+                        }
+                        else if (ext is ".doc" or ".docx")
+                        {
+                            OfficeBatchPrinter.PrintWordFile(
+                                file, printer, copies, paper,
+                                orientation, officeEngine);
+                        }
+                        else if (ext is ".xls" or ".xlsx")
+                        {
+                            OfficeBatchPrinter.PrintExcelFile(
+                                file, printer, copies, paper,
+                                orientation, officeEngine, fit);
+                        }
+                        else
+                        {
+                            throw new NotSupportedException(
+                                "Unsupported file extension.");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(
+                            $"{System.IO.Path.GetFileName(file)}: {ex.Message}");
+                    }
+
+                    int completed = i + 1;
+
+                    Dispatcher.Invoke(() =>
+                    {
+                        Progress.Value = completed;
+                        StatusText.Text =
+                            $"Processed {completed} of {files.Count}";
+                    });
+                }
             });
         }
         catch (Exception ex)
@@ -293,9 +373,10 @@ private void LoadPrinters()
 
         if (errors.Count == 0)
         {
-            StatusText.Text = "All documents submitted to the Windows print queue.";
+            StatusText.Text =
+                "All documents submitted to the Windows print queue.";
 
-            System.Windows.MessageBox.Show(
+            MessageBox.Show(
                 "All files were submitted to the selected printer.",
                 "Batch complete",
                 MessageBoxButton.OK,
@@ -305,13 +386,39 @@ private void LoadPrinters()
         {
             StatusText.Text = $"Finished with {errors.Count} issue(s).";
 
-            System.Windows.MessageBox.Show(
-                string.Join(Environment.NewLine + Environment.NewLine,
+            MessageBox.Show(
+                string.Join(
+                    Environment.NewLine + Environment.NewLine,
                     errors.Take(15)),
                 "Batch finished with issues",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+    }
+
+    private static Task RunOnStaAsync(Action action)
+    {
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+                completion.SetResult(true);
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        });
+
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        return completion.Task;
     }
 
     private static string? GetDefaultPrinterName()
@@ -329,147 +436,38 @@ private void LoadPrinters()
 
 internal static class OfficeBatchPrinter
 {
-    public static void Print(
-        List<string> files,
+    public static void PrintWordFile(
+        string file,
+        string printer,
         int copies,
         string paper,
         string orientation,
-        string color,
-        bool fit,
-        Action<int, string> progress,
-        List<string> errors)
+        string engine)
     {
-        dynamic? word = null;
-        dynamic? excel = null;
+        dynamic? app = null;
+        dynamic? doc = null;
 
         try
         {
-            word = CreateOffice("Word.Application");
-            excel = CreateOffice("Excel.Application");
+            app = CreateOffice("Word", engine);
 
-            word.Visible = false;
-            word.DisplayAlerts = 0;
+            app.Visible = false;
+            app.DisplayAlerts = 0;
 
-            excel.Visible = false;
-            excel.DisplayAlerts = false;
-            excel.AskToUpdateLinks = false;
+            doc = app.Documents.Open(file, false, true, false);
 
-            for (int i = 0; i < files.Count; i++)
+            doc.Application.ActivePrinter = printer;
+
+            foreach (dynamic section in doc.Sections)
             {
-                string file = files[i];
+                dynamic setup = section.PageSetup;
 
-                progress(i,
-                    $"Printing {i + 1} of {files.Count}: {System.IO.Path.GetFileName(file)}");
+                setup.PaperSize = PaperCode(paper);
 
-                try
-                {
-                    string ext = System.IO.Path.GetExtension(file).ToLowerInvariant();
-
-                    if (ext is ".doc" or ".docx" or ".pdf")
-                        PrintWordFile(word, file, copies, paper, orientation);
-
-                    else if (ext is ".xls" or ".xlsx")
-                        PrintExcelFile(excel, file, copies, paper, orientation);
-
-                    else if (ext is ".jpg" or ".jpeg" or ".png")
-                        PrintImageWithWord(word, file, copies, paper, orientation, fit);
-
-                    else
-                        throw new NotSupportedException("Unsupported file extension.");
-                }
-                catch (Exception ex)
-                {
-                    errors.Add($"{System.IO.Path.GetFileName(file)}: {ex.Message}");
-                }
-
-                progress(i + 1, $"Processed {i + 1} of {files.Count}");
-            }
-        }
-        finally
-        {
-            CloseOffice(excel);
-            CloseOffice(word);
-        }
-    }
-
-    private static dynamic CreateOffice(string progId)
-    {
-        var type = Type.GetTypeFromProgID(progId, throwOnError: false);
-
-        if (type == null)
-            throw new InvalidOperationException(
-                $"{progId} is not available. Check that Microsoft Office is installed.");
-
-        return Activator.CreateInstance(type)
-            ?? throw new InvalidOperationException($"Could not start {progId}.");
-    }
-
-    private static void PrintWordFile(
-        dynamic word, string file, int copies, string paper, string orientation)
-    {
-        dynamic doc = null!;
-
-        try
-        {
-            doc = word.Documents.Open(file, false, true, false);
-
-            ApplyWordPageSetup(doc, paper, orientation);
-
-            doc.PrintOut(
-                false, false, 0,
-                Type.Missing, Type.Missing, Type.Missing,
-                0, copies);
-
-            doc.Close(0);
-            doc = null;
-        }
-        finally
-        {
-            if (doc != null)
-            {
-                try { doc.Close(0); } catch { }
-            }
-        }
-    }
-
-    private static void PrintImageWithWord(
-        dynamic word, string image, int copies,
-        string paper, string orientation, bool fit)
-    {
-        dynamic doc = null!;
-
-        try
-        {
-            doc = word.Documents.Add();
-
-            ApplyWordPageSetup(doc, paper, orientation);
-
-            dynamic range = doc.Range();
-            dynamic inline = doc.InlineShapes.AddPicture(
-                image, false, true, range);
-
-            if (fit)
-            {
-                dynamic section = doc.Sections(1);
-
-                double usableW =
-                    Convert.ToDouble(section.PageSetup.PageWidth) -
-                    Convert.ToDouble(section.PageSetup.LeftMargin) -
-                    Convert.ToDouble(section.PageSetup.RightMargin);
-
-                double usableH =
-                    Convert.ToDouble(section.PageSetup.PageHeight) -
-                    Convert.ToDouble(section.PageSetup.TopMargin) -
-                    Convert.ToDouble(section.PageSetup.BottomMargin);
-
-                inline.LockAspectRatio = -1;
-
-                double scale = Math.Min(
-                    usableW / Convert.ToDouble(inline.Width),
-                    usableH / Convert.ToDouble(inline.Height));
-
-                if (scale < 1.0)
-                    inline.Width = Convert.ToDouble(inline.Width) * scale;
+                if (orientation == "Portrait")
+                    setup.Orientation = 0;
+                else if (orientation == "Landscape")
+                    setup.Orientation = 1;
             }
 
             doc.PrintOut(
@@ -485,35 +483,36 @@ internal static class OfficeBatchPrinter
             if (doc != null)
             {
                 try { doc.Close(0); } catch { }
+                ReleaseCom(doc);
             }
+
+            CloseOffice(app);
         }
     }
 
-    private static void ApplyWordPageSetup(
-        dynamic doc, string paper, string orientation)
+    public static void PrintExcelFile(
+        string file,
+        string printer,
+        int copies,
+        string paper,
+        string orientation,
+        string engine,
+        bool fit)
     {
-        foreach (dynamic section in doc.Sections)
-        {
-            dynamic setup = section.PageSetup;
-
-            setup.PaperSize = PaperCode(paper);
-
-            if (orientation == "Portrait")
-                setup.Orientation = 0;
-            else if (orientation == "Landscape")
-                setup.Orientation = 1;
-        }
-    }
-
-    private static void PrintExcelFile(
-        dynamic excel, string file, int copies,
-        string paper, string orientation)
-    {
-        dynamic book = null!;
+        dynamic? app = null;
+        dynamic? book = null;
 
         try
         {
-            book = excel.Workbooks.Open(file, 0, true);
+            app = CreateOffice("Excel", engine);
+
+            app.Visible = false;
+            app.DisplayAlerts = false;
+            app.AskToUpdateLinks = false;
+
+            app.ActivePrinter = printer;
+
+            book = app.Workbooks.Open(file, 0, true);
 
             foreach (dynamic sheet in book.Worksheets)
             {
@@ -527,6 +526,15 @@ internal static class OfficeBatchPrinter
                         setup.Orientation = 1;
                     else if (orientation == "Landscape")
                         setup.Orientation = 2;
+
+                    if (fit)
+                    {
+                        setup.Zoom = false;
+                        setup.FitToPagesWide = 1;
+                        setup.FitToPagesTall = 0;
+                    }
+
+                    setup.BlackAndWhite = false;
                 }
                 catch { }
             }
@@ -544,7 +552,102 @@ internal static class OfficeBatchPrinter
             if (book != null)
             {
                 try { book.Close(false); } catch { }
+                ReleaseCom(book);
             }
+
+            CloseOffice(app);
+        }
+    }
+
+    private static dynamic CreateOffice(string type, string engine)
+    {
+        string microsoftProgId =
+            type == "Word" ? "Word.Application" : "Excel.Application";
+
+        string wpsProgId =
+            type == "Word" ? "KWPS.Application" : "KET.Application";
+
+        if (engine == "Microsoft Office")
+        {
+            dynamic app = CreateCom(microsoftProgId);
+
+            if (IsWps(app))
+            {
+                CloseOffice(app);
+                throw new InvalidOperationException(
+                    "Microsoft Office was selected, but the registered " +
+                    "application is WPS Office. Select WPS Office or Automatic.");
+            }
+
+            return app;
+        }
+
+        if (engine == "WPS Office")
+        {
+            try
+            {
+                return CreateCom(wpsProgId);
+            }
+            catch
+            {
+                dynamic app = CreateCom(microsoftProgId);
+
+                if (!IsWps(app))
+                {
+                    CloseOffice(app);
+                    throw new InvalidOperationException(
+                        "WPS Office could not be identified. Check that WPS Office is installed.");
+                }
+
+                return app;
+            }
+        }
+
+        // Automatic: prefer Microsoft Office, otherwise use WPS.
+        try
+        {
+            dynamic app = CreateCom(microsoftProgId);
+
+            if (!IsWps(app))
+                return app;
+
+            return app;
+        }
+        catch
+        {
+            return CreateCom(wpsProgId);
+        }
+    }
+
+    private static dynamic CreateCom(string progId)
+    {
+        var type = Type.GetTypeFromProgID(progId, false);
+
+        if (type == null)
+        {
+            throw new InvalidOperationException(
+                $"{progId} is not registered on this PC.");
+        }
+
+        return Activator.CreateInstance(type)
+            ?? throw new InvalidOperationException(
+                $"Could not start {progId}.");
+    }
+
+    private static bool IsWps(dynamic app)
+    {
+        try
+        {
+            string path = Convert.ToString(app.Path) ?? "";
+
+            return path.Contains("Kingsoft",
+                       StringComparison.OrdinalIgnoreCase)
+                || path.Contains("WPS Office",
+                       StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -563,6 +666,19 @@ internal static class OfficeBatchPrinter
             return;
 
         try { app.Quit(); } catch { }
-        try { Marshal.FinalReleaseComObject(app); } catch { }
+        ReleaseCom(app);
+    }
+
+    private static void ReleaseCom(object? value)
+    {
+        if (value == null)
+            return;
+
+        try
+        {
+            if (Marshal.IsComObject(value))
+                Marshal.FinalReleaseComObject(value);
+        }
+        catch { }
     }
 }
