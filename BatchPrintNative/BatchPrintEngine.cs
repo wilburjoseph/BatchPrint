@@ -52,8 +52,13 @@ internal static class BatchPrintEngine
                     "The PDF contains no printable pages.");
 
             PrintBitmaps(
-                bitmaps, printer, copies, paper,
-                orientation, color, true);
+                bitmaps,
+                printer,
+                copies,
+                paper,
+                orientation,
+                color,
+                true);
         }
         finally
         {
@@ -76,8 +81,12 @@ internal static class BatchPrintEngine
 
         PrintBitmaps(
             new List<Bitmap> { bitmap },
-            printer, copies, paper,
-            orientation, color, fit);
+            printer,
+            copies,
+            paper,
+            orientation,
+            color,
+            fit);
     }
 
     private static PaperSize FindPaperSize(
@@ -95,9 +104,6 @@ internal static class BatchPrintEngine
 
         if (named != null)
             return named;
-
-        // Match physical dimensions when printer driver
-        // uses a different paper-size description.
 
         int targetWidth;
         int targetHeight;
@@ -168,14 +174,10 @@ internal static class BatchPrintEngine
         document.PrinterSettings.Copies =
             checked((short)copies);
 
-        var selectedPaper = FindPaperSize(
-            document.PrinterSettings, paper);
+        document.DefaultPageSettings.PaperSize =
+            FindPaperSize(document.PrinterSettings, paper);
 
-        document.DefaultPageSettings.PaperSize = selectedPaper;
-
-        // Remove the framework's default one-inch margins.
-        // The printer driver still enforces its physical
-        // non-printable hardware area.
+        // Zero application-added margins.
         document.DefaultPageSettings.Margins =
             new Margins(0, 0, 0, 0);
 
@@ -183,6 +185,21 @@ internal static class BatchPrintEngine
 
         document.DefaultPageSettings.Color =
             color != "Grayscale";
+
+        // Set orientation before printing.
+        if (orientation == "Landscape")
+        {
+            document.DefaultPageSettings.Landscape = true;
+        }
+        else if (orientation == "Portrait")
+        {
+            document.DefaultPageSettings.Landscape = false;
+        }
+        else
+        {
+            document.DefaultPageSettings.Landscape =
+                pages[0].Width > pages[0].Height;
+        }
 
         int pageIndex = 0;
 
@@ -194,31 +211,20 @@ internal static class BatchPrintEngine
                 return;
             }
 
-            var page = pages[pageIndex];
+            Bitmap page = pages[pageIndex];
 
-            // Use the actual printable rectangle reported
-            // by the printer driver.
-            RectangleF printable = e.Graphics.VisibleClipBounds;
+            // PageBounds and MarginBounds use printer page units.
+            // Zero margins allow the maximum available page area.
+            Rectangle bounds = e.MarginBounds;
 
-            float availableWidth = printable.Width;
-            float availableHeight = printable.Height;
+            float availableWidth = bounds.Width;
+            float availableHeight = bounds.Height;
 
             if (availableWidth <= 0 || availableHeight <= 0)
                 throw new InvalidOperationException(
-                    "The printer returned an invalid printable area.");
+                    "The printer returned an invalid page area.");
 
-            bool landscape = orientation == "Landscape" ||
-                (orientation == "Auto" &&
-                 page.Width > page.Height);
-
-            e.PageSettings.Landscape = landscape;
-
-            // Recalculate the printable bounds after orientation.
-            printable = e.MarginBounds;
-
-            availableWidth = printable.Width;
-            availableHeight = printable.Height;
-
+            // Fit the complete document without distortion.
             float scale = Math.Min(
                 availableWidth / page.Width,
                 availableHeight / page.Height);
@@ -229,10 +235,11 @@ internal static class BatchPrintEngine
             float width = page.Width * scale;
             float height = page.Height * scale;
 
-            float x = printable.Left +
+            // Centre the document on the printable page.
+            float x = bounds.Left +
                 (availableWidth - width) / 2f;
 
-            float y = printable.Top +
+            float y = bounds.Top +
                 (availableHeight - height) / 2f;
 
             e.Graphics.DrawImage(
