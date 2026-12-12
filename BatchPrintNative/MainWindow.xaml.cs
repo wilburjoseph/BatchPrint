@@ -48,7 +48,7 @@ private void LoadPrinters()
     {
         // Enumerate all printers installed for the current Windows user,
         // including network printer connections.
-        var printers = Forms.PrinterSettings.InstalledPrinters;
+        var printers = System.Drawing.Printing.PrinterSettings.InstalledPrinters;
 
         foreach (string printerName in printers)
         {
@@ -59,7 +59,7 @@ private void LoadPrinters()
         }
 
         // Select the current Windows default printer.
-        var defaultPrinter = new Forms.PrinterSettings().PrinterName;
+        var defaultPrinter = new System.Drawing.Printing.PrinterSettings().PrinterName;
 
         if (!string.IsNullOrWhiteSpace(defaultPrinter) &&
             PrinterBox.Items.Contains(defaultPrinter))
