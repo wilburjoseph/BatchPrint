@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.IO;
@@ -19,27 +20,45 @@ internal static class BatchPrintEngine
         string orientation,
         string color)
     {
-        using var stream = File.OpenRead(file);
-
-        // PDFium renders each PDF page into a bitmap.
-        using var document = new MemoryStream();
-
-        var pages = Conversion.ToImages(stream).ToList();
+        var bitmaps = new List<Bitmap>();
 
         try
         {
+            using (var stream = File.OpenRead(file))
+            {
+                var renderedPages = Conversion.ToImages(stream);
+
+                foreach (var page in renderedPages)
+                {
+                    try
+                    {
+                        using var encoded = page.Encode(
+                            SKEncodedImageFormat.Png, 100);
+
+                        using var imageStream = encoded.AsStream();
+                        using var temporary = new Bitmap(imageStream);
+
+                        bitmaps.Add(new Bitmap(temporary));
+                    }
+                    finally
+                    {
+                        page.Dispose();
+                    }
+                }
+            }
+
+            if (bitmaps.Count == 0)
+                throw new InvalidOperationException(
+                    "The PDF contains no printable pages.");
+
             PrintBitmaps(
-                pages,
-                printer,
-                copies,
-                paper,
-                orientation,
-                color);
+                bitmaps, printer, copies, paper,
+                orientation, color, true);
         }
         finally
         {
-            foreach (var page in pages)
-                page.Dispose();
+            foreach (var bitmap in bitmaps)
+                bitmap.Dispose();
         }
     }
 
@@ -52,48 +71,43 @@ internal static class BatchPrintEngine
         string color,
         bool fit)
     {
-        using var image = Image.FromFile(file);
-        using var bitmap = new Bitmap(image);
+        using var source = Image.FromFile(file);
+        using var bitmap = new Bitmap(source);
 
         PrintBitmaps(
-            new[] { bitmap },
-            printer,
-            copies,
-            paper,
-            orientation,
-            color,
-            fit);
+            new List<Bitmap> { bitmap },
+            printer, copies, paper,
+            orientation, color, fit);
     }
 
     private static void PrintBitmaps(
-        System.Collections.Generic.IEnumerable<Bitmap> pages,
+        List<Bitmap> pages,
         string printer,
         int copies,
         string paper,
         string orientation,
         string color,
-        bool fit = true)
+        bool fit)
     {
-        using var printDocument = new PrintDocument();
+        using var document = new PrintDocument();
 
-        printDocument.PrinterSettings.PrinterName = printer;
+        document.PrinterSettings.PrinterName = printer;
 
-        if (!printDocument.PrinterSettings.IsValid)
+        if (!document.PrinterSettings.IsValid)
             throw new InvalidOperationException(
                 $"Printer '{printer}' is not available.");
 
-        printDocument.PrinterSettings.Copies =
-            checked((short)copies);
+        document.PrinterSettings.Copies = checked((short)copies);
 
-        printDocument.DefaultPageSettings.Color =
+        document.DefaultPageSettings.Color =
             color != "Grayscale";
 
         if (orientation == "Landscape")
-            printDocument.DefaultPageSettings.Landscape = true;
+            document.DefaultPageSettings.Landscape = true;
         else if (orientation == "Portrait")
-            printDocument.DefaultPageSettings.Landscape = false;
+            document.DefaultPageSettings.Landscape = false;
 
-        var availablePaper = printDocument.PrinterSettings.PaperSizes
+        var selectedPaper = document.PrinterSettings.PaperSizes
             .Cast<PaperSize>()
             .FirstOrDefault(p =>
                 string.Equals(
@@ -101,53 +115,46 @@ internal static class BatchPrintEngine
                     paper,
                     StringComparison.OrdinalIgnoreCase));
 
-        if (availablePaper != null)
-            printDocument.DefaultPageSettings.PaperSize = availablePaper;
+        if (selectedPaper != null)
+            document.DefaultPageSettings.PaperSize = selectedPaper;
 
-        var pageList = pages.ToList();
         int pageIndex = 0;
 
-        printDocument.PrintPage += (_, e) =>
+        document.PrintPage += (_, e) =>
         {
-            if (pageIndex >= pageList.Count)
+            if (pageIndex >= pages.Count)
             {
                 e.HasMorePages = false;
                 return;
             }
 
-            var page = pageList[pageIndex];
+            var page = pages[pageIndex];
 
-            float printableWidth = e.MarginBounds.Width;
-            float printableHeight = e.MarginBounds.Height;
+            float availableWidth = e.MarginBounds.Width;
+            float availableHeight = e.MarginBounds.Height;
 
             float scale = Math.Min(
-                printableWidth / page.Width,
-                printableHeight / page.Height);
+                availableWidth / page.Width,
+                availableHeight / page.Height);
 
             if (!fit)
-                scale = Math.Min(1f, scale);
+                scale = Math.Min(scale, 1f);
 
             float width = page.Width * scale;
             float height = page.Height * scale;
 
             float x = e.MarginBounds.Left +
-                      (printableWidth - width) / 2f;
+                      (availableWidth - width) / 2f;
 
             float y = e.MarginBounds.Top +
-                      (printableHeight - height) / 2f;
+                      (availableHeight - height) / 2f;
 
-            e.Graphics.DrawImage(
-                page,
-                x,
-                y,
-                width,
-                height);
+            e.Graphics.DrawImage(page, x, y, width, height);
 
             pageIndex++;
-
-            e.HasMorePages = pageIndex < pageList.Count;
+            e.HasMorePages = pageIndex < pages.Count;
         };
 
-        printDocument.Print();
+        document.Print();
     }
 }
